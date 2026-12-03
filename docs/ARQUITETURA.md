@@ -374,7 +374,7 @@ Formato do arquivo:
       "titulo": "The Godfather",
       "ano": 1972,
       "generos": ["Crime", "Drama"],
-      "streamings": ["HBO Max"],
+      "streamings": ["Max"],
       "imdb_id": "tt...",
       "tmdb_id": "movie/..."
     }
@@ -388,7 +388,7 @@ Para atualizar o catálogo, veja as instruções no cabeçalho do próprio `scri
 
 **Cuidados com os dados**
 
-- Os nomes de streaming do catálogo precisam ser **idênticos** aos nomes cadastrados na tabela `streamings` (por exemplo, `HBO Max`, e não `Max`). O teste `tests/test_catalogo_streamings.py` garante isso e falha avisando quais nomes ficaram sem cadastro.
+- Os nomes de streaming do catálogo precisam ser **idênticos** aos nomes cadastrados na tabela `streamings` (por exemplo, `Max`, padronizado em `fontes/streamings.py` e `dados/carga_inicial.py`). O teste `tests/test_catalogo_streamings.py` garante isso e falha avisando quais nomes ficaram sem cadastro.
 - Alguns filmes vêm da API sem gênero. A recomendação os ignora na contagem.
 - A disponibilidade vale para o Brasil, na data de `atualizado_em`.
 
@@ -508,8 +508,6 @@ Ainda abertos:
 | Ponto | Observação |
 |---|---|
 | Planos e preços na tela de recomendações | O `recomendacao_servico` ainda usa planos de exemplo. A troca por `listar_streamings_com_planos` é a H7 |
-| Filmes sem gênero no catálogo | Em 24/11/2026, 41 de 7.302. O teste `test_listar_filmes_devolve_o_catalogo_com_generos` falha por causa deles |
-| Nome `Max` vs `HBO Max` | O script de catálogo deve padronizar para `HBO Max` |
 | Hospedagem | A definir |
 
 ---
