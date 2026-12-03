@@ -10,9 +10,16 @@ from dados.carga_inicial import garantir_usuario_demo
 from dados.conexao import inicializar_banco
 from fontes.fonte_de_filmes import FonteDeFilmes
 from fontes.fonte_local import FonteLocal
-from models.contexto_recomendacao import MIN_FAVORITOS
+from models.contexto_recomendacao import (
+    BASE_FAVORITOS,
+    BASE_WATCHLIST,
+    MIN_FAVORITOS,
+    MIN_WATCHLIST,
+    ResultadoRecomendacao,
+)
 from servicos.favoritos_servico import marcar_favorito
 from servicos.recomendacao_servico import planos_do_streaming, recomendar
+from servicos.watchlist_servico import adicionar_a_watchlist
 from ui.componentes import formatar_pontuacao, formatar_preco
 
 
@@ -72,7 +79,9 @@ def test_menos_de_tres_favoritos_nao_recomenda(tmp_path):
     usuario_id, caminho = _banco_de_teste(tmp_path)
     marcar_favorito(usuario_id, 1, caminho)
     marcar_favorito(usuario_id, 3, caminho)
-    assert recomendar(usuario_id, caminho) == []
+    resultado = recomendar(usuario_id, caminho)
+    assert resultado.ranking == []
+    assert resultado.base is None
 
 
 def test_recomenda_com_o_catalogo_da_fonte_e_a_regra_do_genero_favorito(tmp_path, monkeypatch):
@@ -85,16 +94,17 @@ def test_recomenda_com_o_catalogo_da_fonte_e_a_regra_do_genero_favorito(tmp_path
         marcar_favorito(usuario_id, filme_id, caminho)
     _usar_catalogo_de_teste(servico, monkeypatch, tmp_path)
 
-    ranking = servico.recomendar(usuario_id, caminho)
+    resultado = servico.recomendar(usuario_id, caminho)
 
-    assert [(item.nome, item.pontuacao) for item in ranking] == [
+    assert resultado.base == BASE_FAVORITOS
+    assert [(item.nome, item.pontuacao) for item in resultado.ranking] == [
         ("Prime Video", 2.0),
         ("Max", 2.0),
         ("Paramount+", 1.0),
     ]
-    assert ranking[0].generos_principais == ["Crime"]
-    assert "The Dark Knight" in ranking[0].filmes_compativeis
-    assert "Batman Begins" not in ranking[0].filmes_compativeis
+    assert resultado.ranking[0].generos_principais == ["Crime"]
+    assert "The Dark Knight" in resultado.ranking[0].filmes_compativeis
+    assert "Batman Begins" not in resultado.ranking[0].filmes_compativeis
 
 
 def test_servico_monta_contexto_e_chama_a_factory(tmp_path, monkeypatch):
@@ -119,15 +129,96 @@ def test_servico_monta_contexto_e_chama_a_factory(tmp_path, monkeypatch):
 
     monkeypatch.setattr(servico, "criar_recomendador", criar_recomendador_falso)
 
-    assert servico.recomendar(usuario_id, caminho)[0].nome == "Prime Video"
+    resultado = servico.recomendar(usuario_id, caminho)
+    assert resultado.ranking[0].nome == "Prime Video"
+    assert resultado.base == BASE_FAVORITOS
     assert capturado["tipo"] == "favoritos"
 
     contexto = capturado["contexto"]
     assert contexto.usuario_id == usuario_id
     assert [f.id for f in contexto.favoritos] == [3, 2, 1]  # mais recentes primeiro
+    assert contexto.watchlist == []
     assert all(f.generos for f in contexto.catalogo)
     assert contexto.disponibilidade[1] == ["Paramount+"]
     assert contexto.disponibilidade[2] == ["Prime Video", "Max"]
+    assert isinstance(contexto.precos, dict)
+
+
+def test_servico_usa_watchlist_quando_favoritos_nao_chegam_ao_minimo(tmp_path, monkeypatch):
+    import servicos.recomendacao_servico as servico
+
+    usuario_id, caminho = _banco_de_teste(tmp_path)
+    # Menos de MIN_FAVORITOS favoritos, mas watchlist suficiente.
+    for filme_id in (1, 2):
+        marcar_favorito(usuario_id, filme_id, caminho)
+    for filme_id in (1, 2, 4):
+        adicionar_a_watchlist(usuario_id, filme_id, caminho)
+    _usar_catalogo_de_teste(servico, monkeypatch, tmp_path)
+
+    resultado = servico.recomendar(usuario_id, caminho)
+
+    assert resultado.base == BASE_WATCHLIST
+    # Max cobre 2 filmes da watchlist (2 e 4); Prime Video (2) e Paramount+ (1)
+    # cobrem 1 cada.
+    assert [(item.nome, item.pontuacao) for item in resultado.ranking] == [
+        ("Max", 2.0),
+        ("Prime Video", 1.0),
+        ("Paramount+", 1.0),
+    ]
+
+
+def test_servico_usa_favoritos_quando_as_duas_listas_atingem_o_minimo(tmp_path, monkeypatch):
+    import servicos.recomendacao_servico as servico
+
+    usuario_id, caminho = _banco_de_teste(tmp_path)
+    for filme_id in (1, 2, 3):
+        marcar_favorito(usuario_id, filme_id, caminho)
+    for filme_id in (1, 2, 4):
+        adicionar_a_watchlist(usuario_id, filme_id, caminho)
+    _usar_catalogo_de_teste(servico, monkeypatch, tmp_path)
+
+    resultado = servico.recomendar(usuario_id, caminho)
+
+    # Até a sugestão combinada existir (Sprint 4), o caso "os dois" usa favoritos.
+    assert resultado.base == BASE_FAVORITOS
+
+
+def test_servico_informa_o_menor_preco_de_cada_streaming(tmp_path, monkeypatch):
+    import servicos.recomendacao_servico as servico
+    from dados.conexao import obter_conexao
+
+    usuario_id, caminho = _banco_de_teste(tmp_path)
+    for filme_id in (1, 2, 4):
+        adicionar_a_watchlist(usuario_id, filme_id, caminho)
+    with obter_conexao(caminho) as conexao:
+        conexao.execute("INSERT INTO streamings (nome) VALUES ('Max')")
+        streaming_id = conexao.execute(
+            "SELECT id FROM streamings WHERE nome = 'Max'"
+        ).fetchone()["id"]
+        conexao.executemany(
+            "INSERT INTO planos (streaming_id, nome, preco_mensal) VALUES (?, ?, ?)",
+            [
+                (streaming_id, "Básico", 29.9),
+                (streaming_id, "Premium", 49.9),
+            ],
+        )
+    _usar_catalogo_de_teste(servico, monkeypatch, tmp_path)
+
+    resultado = servico.recomendar(usuario_id, caminho)
+
+    assert resultado.base == BASE_WATCHLIST
+    assert resultado.ranking[0].nome == "Max"
+    assert resultado.ranking[0].preco_mensal == 29.9
+
+
+def test_escolher_base_respeita_o_minimo_de_cada_lista():
+    from servicos.recomendacao_servico import escolher_base
+
+    assert escolher_base([], []) is None
+    assert escolher_base([1, 2], [1, 2]) is None
+    assert escolher_base([1, 2, 3], [1, 2]) == BASE_FAVORITOS
+    assert escolher_base([1, 2], [1, 2, 3]) == BASE_WATCHLIST
+    assert escolher_base([1, 2, 3], [1, 2, 3]) == BASE_FAVORITOS
 
 
 def test_planos_de_exemplo_sao_marcados_como_exemplo():
@@ -158,6 +249,7 @@ def _tela_sem_favoritos():
     import ui.recomendacoes as tela
 
     tela.listar_favoritos = lambda usuario_id: []
+    tela.listar_watchlist = lambda usuario_id: []
     st.session_state["usuario_id"] = (1, "teste")
     tela.renderizar()
 
@@ -172,6 +264,7 @@ def _tela_com_menos_de_tres_favoritos():
         Filme(id=1, titulo="The Godfather"),
         Filme(id=2, titulo="The Dark Knight"),
     ]
+    tela.listar_watchlist = lambda usuario_id: []
     st.session_state["usuario_id"] = (1, "teste")
     tela.renderizar()
 
@@ -181,7 +274,11 @@ def _tela_com_favoritos():
     from datetime import date
 
     import ui.recomendacoes as tela
-    from models.contexto_recomendacao import StreamingRecomendado
+    from models.contexto_recomendacao import (
+        BASE_FAVORITOS,
+        ResultadoRecomendacao,
+        StreamingRecomendado,
+    )
     from models.filme import Filme
     from models.plano import Plano
 
@@ -190,14 +287,18 @@ def _tela_com_favoritos():
         Filme(id=2, titulo="The Dark Knight"),
         Filme(id=3, titulo="The Dark Knight Rises"),
     ]
-    tela.recomendar = lambda usuario_id: [
-        StreamingRecomendado(
-            nome="Prime Video",
-            pontuacao=4.0,
-            filmes_compativeis=["The Dark Knight", "The Batman"],
-            generos_principais=["Crime"],
-        )
-    ]
+    tela.listar_watchlist = lambda usuario_id: []
+    tela.recomendar = lambda usuario_id: ResultadoRecomendacao(
+        ranking=[
+            StreamingRecomendado(
+                nome="Prime Video",
+                pontuacao=4.0,
+                filmes_compativeis=["The Dark Knight", "The Batman"],
+                generos_principais=["Crime"],
+            )
+        ],
+        base=BASE_FAVORITOS,
+    )
     tela.planos_do_streaming = lambda nome: [
         Plano(1, 1, "Básico", 29.9, date(2026, 11, 10)),
         Plano(2, 1, "Premium", 55.9),

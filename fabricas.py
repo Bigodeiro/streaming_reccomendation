@@ -8,6 +8,7 @@ concreta está por baixo.
 from fontes.fonte_de_filmes import FonteDeFilmes
 from fontes.fonte_local import FonteLocal
 from recomendacao.por_favoritos import RecomendaPorFavoritos
+from recomendacao.por_watchlist import RecomendaPorWatchlist
 from recomendacao.recomendador import Recomendador
 
 _CORPOS_FONTE = {
@@ -16,6 +17,7 @@ _CORPOS_FONTE = {
 
 _CORPOS_RECOMENDACAO = {
     "favoritos": RecomendaPorFavoritos,
+    "watchlist": RecomendaPorWatchlist,
 }
 
 
