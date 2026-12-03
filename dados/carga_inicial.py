@@ -1,6 +1,7 @@
 from dados.conexao import CAMINHO_BANCO, obter_conexao
 
 NOME_USUARIO_DEMO = "Jow"
+EMAIL_USUARIO_DEMO = "demo@streaming.local"
 
 # Preço mensal em reais, sem promoções nem combos. Conferir nos sites oficiais.
 DATA_CONFERENCIA = "2026-11-24"  # ajuste para o dia em que você conferir de fato
@@ -47,13 +48,24 @@ CATALOGO_STREAMINGS = {
 
 
 def garantir_usuario_demo(caminho=CAMINHO_BANCO) -> tuple:
-    # Perfil simulado usado até a autenticação real Devolve o id e o nome.
+    # Perfil simulado usado até a autenticação real (H1.2). Devolve o id e o nome.
     with obter_conexao(caminho) as conexao:
         conexao.execute(
-            "INSERT OR IGNORE INTO usuarios (nome) VALUES (?)", (NOME_USUARIO_DEMO,)
+            """
+            INSERT OR IGNORE INTO usuarios
+                (nome, email, senha_hash, pergunta_seguranca, resposta_hash)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                NOME_USUARIO_DEMO,
+                EMAIL_USUARIO_DEMO,
+                "demo$demo",
+                "Conta de demonstração",
+                "demo$demo",
+            ),
         )
         linha = conexao.execute(
-            "SELECT id, nome FROM usuarios WHERE nome = ?", (NOME_USUARIO_DEMO,)
+            "SELECT id, nome FROM usuarios WHERE email = ?", (EMAIL_USUARIO_DEMO,)
         ).fetchone()
         return linha["id"], linha["nome"]
 
