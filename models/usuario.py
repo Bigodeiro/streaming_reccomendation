@@ -5,3 +5,4 @@ from dataclasses import dataclass
 class Usuario:
     id: int
     nome: str
+    email: str = ""
