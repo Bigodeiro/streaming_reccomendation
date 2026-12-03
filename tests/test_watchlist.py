@@ -5,7 +5,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dados.carga_inicial import garantir_usuario_demo
 from dados.conexao import inicializar_banco
-from servicos.watchlist_servico import adicionar_a_watchlist, listar_watchlist
+from servicos.watchlist_servico import (
+    adicionar_a_watchlist,
+    eh_na_watchlist,
+    listar_watchlist,
+    remover_da_watchlist,
+)
 
 
 def _banco_de_teste(tmp_path: Path) -> tuple[int, Path]:
@@ -49,3 +54,22 @@ def test_watchlist_e_por_usuario(tmp_path):
     adicionar_a_watchlist(usuario_id, 5, caminho)
 
     assert listar_watchlist(usuario_id + 1, caminho) == []
+
+
+def test_eh_na_watchlist(tmp_path):
+    usuario_id, caminho = _banco_de_teste(tmp_path)
+
+    assert not eh_na_watchlist(usuario_id, 5, caminho)
+    adicionar_a_watchlist(usuario_id, 5, caminho)
+    assert eh_na_watchlist(usuario_id, 5, caminho)
+    assert not eh_na_watchlist(usuario_id, 6, caminho)
+
+
+def test_remover_da_watchlist(tmp_path):
+    usuario_id, caminho = _banco_de_teste(tmp_path)
+
+    adicionar_a_watchlist(usuario_id, 1, caminho)
+    adicionar_a_watchlist(usuario_id, 3, caminho)
+    remover_da_watchlist(usuario_id, 1, caminho)
+
+    assert [f.id for f in listar_watchlist(usuario_id, caminho)] == [3]

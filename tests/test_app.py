@@ -21,12 +21,13 @@ def test_home_abre_com_busca_vazia_e_exemplos_no_placeholder():
     assert "The Dark Knight" in busca.placeholder
 
 
-def test_busca_na_home_mostra_resultado_com_botao_de_favorito():
+def test_busca_na_home_mostra_resultado_com_botoes_de_favorito_e_watchlist():
     app = _abrir_app()
     app.text_input(key="termo_busca").input("dark knight").run()
     assert not app.exception
     chaves = {b.key for b in app.button}
     assert {"busca_favoritar_2", "busca_remover_fav_2"} & chaves
+    assert {"busca_watch_2", "busca_remover_watch_2"} & chaves
 
 
 def _tela_listas_sem_favoritos():
@@ -51,3 +52,32 @@ def test_listas_vazia_mostra_acao_de_buscar():
     app.run()
     assert not app.exception
     assert [b.label for b in app.button] == ["Buscar filmes"]
+
+
+def _tela_listas_com_watchlist():
+    import sys
+    from pathlib import Path
+
+    import streamlit as st
+
+    sys.path.insert(0, str(Path.cwd()))
+    from models.filme import Filme
+    from ui import listas
+    from ui.identidade import aplicar_estilo
+
+    listas.listar_favoritos = lambda usuario_id: []
+    listas.listar_watchlist = lambda usuario_id: [
+        Filme(id=2, titulo="The Dark Knight")
+    ]
+    st.session_state["usuario_id"] = (1, "teste")
+    aplicar_estilo()
+    listas.renderizar()
+
+
+def test_listas_mostra_watchlist_com_botao_remover():
+    app = AppTest.from_function(_tela_listas_com_watchlist, default_timeout=15)
+    app.run()
+    assert not app.exception
+    assert "lista_remover_watch_2" in {b.key for b in app.button}
+    html = " ".join(str(el.proto) for el in app.get("html"))
+    assert "The Dark Knight" in html
