@@ -11,7 +11,7 @@ CATALOGO_STREAMINGS = {
         ("Padrão", 51.90),
         ("Premium", 71.90),
     ],
-    "HBO Max": [
+    "Max": [
         ("Básico com anúncios", 29.90),
         ("Standard", 44.90),
         ("Platinum", 55.90),
