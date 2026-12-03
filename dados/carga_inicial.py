@@ -47,9 +47,79 @@ CATALOGO_STREAMINGS = {
 }
 
 
+# Schema atual de usuarios. Bancos criados antes da H1.1 só tinham id e nome;
+# a migração abaixo reconstrói a tabela sem perder o id nem os favoritos.
+_SCHEMA_USUARIOS = """
+CREATE TABLE usuarios (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome               TEXT NOT NULL,
+    email              TEXT NOT NULL UNIQUE,
+    senha_hash         TEXT NOT NULL,
+    pergunta_seguranca TEXT NOT NULL,
+    resposta_hash      TEXT NOT NULL,
+    criado_em          TEXT NOT NULL DEFAULT (datetime('now'))
+)
+"""
+
+_COLUNAS_USUARIOS = (
+    "email",
+    "senha_hash",
+    "pergunta_seguranca",
+    "resposta_hash",
+    "criado_em",
+)
+
+
+def _migrar_usuarios_antigos(conexao) -> None:
+    """Atualiza a tabela usuarios antiga preservando ids e listas do usuário."""
+    colunas = {
+        linha["name"] for linha in conexao.execute("PRAGMA table_info(usuarios)")
+    }
+    if not colunas or set(_COLUNAS_USUARIOS) <= colunas:
+        return
+
+    antigos = conexao.execute("SELECT id, nome FROM usuarios").fetchall()
+    # Desliga as FKs para o DROP TABLE não apagar favoritos/watchlist em cascata.
+    conexao.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conexao.execute("BEGIN")
+        conexao.execute("DROP TABLE IF EXISTS usuarios_novo")
+        conexao.execute(_SCHEMA_USUARIOS.replace("TABLE usuarios", "TABLE usuarios_novo"))
+        for linha in antigos:
+            email = (
+                EMAIL_USUARIO_DEMO
+                if linha["nome"] == NOME_USUARIO_DEMO
+                else f"usuario{linha['id']}@streaming.local"
+            )
+            conexao.execute(
+                """
+                INSERT INTO usuarios_novo
+                    (id, nome, email, senha_hash, pergunta_seguranca, resposta_hash)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    linha["id"],
+                    linha["nome"],
+                    email,
+                    "demo$demo",
+                    "Conta de demonstração",
+                    "demo$demo",
+                ),
+            )
+        conexao.execute("DROP TABLE usuarios")
+        conexao.execute("ALTER TABLE usuarios_novo RENAME TO usuarios")
+        conexao.execute("COMMIT")
+    except Exception:
+        conexao.execute("ROLLBACK")
+        raise
+    finally:
+        conexao.execute("PRAGMA foreign_keys = ON")
+
+
 def garantir_usuario_demo(caminho=CAMINHO_BANCO) -> tuple:
     # Perfil simulado usado até a autenticação real (H1.2). Devolve o id e o nome.
     with obter_conexao(caminho) as conexao:
+        _migrar_usuarios_antigos(conexao)
         conexao.execute(
             """
             INSERT OR IGNORE INTO usuarios

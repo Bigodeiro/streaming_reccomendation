@@ -1,18 +1,25 @@
-"""Tela de recomendações (H3.5 / H7, DESIGN.md 4.7, 4.8 e 5.4).
+"""Tela de recomendações (H3.5 / H5.2 / H7, DESIGN.md 4.7, 4.8 e 5.4).
 
-A tela só exibe o ranking devolvido pelo serviço de recomendação (já ordenado
-pela quantidade de filmes do gênero favorito) e os planos de cada streaming.
-Não recalcula nada.
+A tela só exibe o ranking devolvido pelo serviço de recomendação e os planos de
+cada streaming. O serviço escolhe a base (favoritos ou watchlist) e a tela apenas
+mostra qual foi usada. Não recalcula nada.
 """
 
 from html import escape
 
 import streamlit as st
 
-from models.contexto_recomendacao import MIN_FAVORITOS, StreamingRecomendado
+from models.contexto_recomendacao import (
+    BASE_WATCHLIST,
+    MIN_FAVORITOS,
+    MIN_WATCHLIST,
+    ResultadoRecomendacao,
+    StreamingRecomendado,
+)
 from models.plano import Plano
 from servicos.favoritos_servico import listar_favoritos
 from servicos.recomendacao_servico import planos_do_streaming, recomendar
+from servicos.watchlist_servico import listar_watchlist
 from ui.componentes import botao_buscar_filmes, formatar_pontuacao, formatar_preco
 from ui.identidade import cabecalho, estado_vazio, rodape, titulo_pagina
 
@@ -23,12 +30,16 @@ MAX_FILMES_SUGERIDOS = 5
 
 def renderizar() -> None:
     cabecalho(compacto=True)
-    titulo_pagina("Recomendações", "Compare os serviços com base nos filmes que você favoritou.")
+    titulo_pagina(
+        "Recomendações",
+        "Compare os serviços com base nos filmes que você favoritou ou salvou na watchlist.",
+    )
 
     usuario_id = st.session_state["usuario_id"][0]
     favoritos = listar_favoritos(usuario_id)
+    watchlist = listar_watchlist(usuario_id)
 
-    if len(favoritos) < MIN_FAVORITOS:
+    if len(favoritos) < MIN_FAVORITOS and len(watchlist) < MIN_WATCHLIST:
         _estado_favoritos_insuficientes(len(favoritos))
         rodape()
         return
@@ -40,9 +51,10 @@ def renderizar() -> None:
         )
 
     ids_favoritos = tuple(f.id for f in favoritos)
+    ids_watchlist = tuple(f.id for f in watchlist)
     salvo = st.session_state.get(CHAVE_RESULTADO)
-    if salvo and salvo[0] != ids_favoritos:
-        # Os favoritos mudaram desde a última recomendação: o resultado antigo não vale mais.
+    if salvo and (salvo[0] != ids_favoritos or salvo[1] != ids_watchlist):
+        # As listas mudaram desde a última recomendação: o resultado antigo não vale mais.
         st.session_state.pop(CHAVE_RESULTADO)
         salvo = None
 
@@ -57,15 +69,20 @@ def renderizar() -> None:
                 )
                 rodape()
                 return
-        st.session_state[CHAVE_RESULTADO] = (ids_favoritos, resultado)
+        st.session_state[CHAVE_RESULTADO] = (ids_favoritos, ids_watchlist, resultado)
         salvo = st.session_state[CHAVE_RESULTADO]
 
     if salvo:
-        _mostrar_ranking(salvo[1])
-    else:
+        _mostrar_ranking(salvo[2])
+    elif len(favoritos) >= MIN_FAVORITOS:
         st.caption(
             f"Você já tem {len(favoritos)} favoritos. A recomendação usa o gênero mais "
             "frequente entre eles para ordenar os serviços."
+        )
+    else:
+        st.caption(
+            f"Você já tem {len(watchlist)} filmes na watchlist. A recomendação usa quais "
+            "serviços cobrem mais títulos que você quer ver."
         )
 
     rodape()
@@ -85,26 +102,51 @@ def _estado_favoritos_insuficientes(quantidade: int) -> None:
         botao_buscar_filmes("recomendacoes_buscar_filmes")
 
 
-def _mostrar_ranking(recomendados: list[StreamingRecomendado]) -> None:
+def _mostrar_ranking(resultado: ResultadoRecomendacao) -> None:
+    recomendados = resultado.ranking
+    usa_watchlist = resultado.base == BASE_WATCHLIST
+
     if not recomendados:
-        st.info(
-            "Não encontramos filmes do seu gênero favorito nos serviços cadastrados. "
-            "Favorite filmes de outros gêneros e tente de novo.",
-            icon=":material/search_off:",
-        )
+        if usa_watchlist:
+            mensagem = (
+                "Não encontramos filmes da sua watchlist nos serviços cadastrados. "
+                "Salve outros títulos e tente de novo."
+            )
+        else:
+            mensagem = (
+                "Não encontramos filmes do seu gênero favorito nos serviços cadastrados. "
+                "Favorite filmes de outros gêneros e tente de novo."
+            )
+        st.info(mensagem, icon=":material/search_off:")
         return
 
-    st.html(
-        '<p class="qs-results-caption">Serviços ordenados pela quantidade de filmes do seu '
-        "gênero favorito. Quem tem mais títulos desse gênero vem primeiro.</p>"
-    )
+    if usa_watchlist:
+        legenda = (
+            "Serviços ordenados pela quantidade de filmes da sua watchlist que eles cobrem. "
+            "Quem cobre mais títulos que você quer ver vem primeiro."
+        )
+    else:
+        legenda = (
+            "Serviços ordenados pela quantidade de filmes do seu gênero favorito. "
+            "Quem tem mais títulos desse gênero vem primeiro."
+        )
+    st.html(f'<p class="qs-results-caption">{legenda}</p>')
+
+    base = "watchlist" if usa_watchlist else "favoritos"
+    st.caption(f"Base da recomendação: {base}.")
+
     for posicao, item in enumerate(recomendados, 1):
         with st.container(border=True, key=f"qs-card-rank-{posicao}"):
-            st.html(_html_item(posicao, item, planos_do_streaming(item.nome)))
+            st.html(_html_item(posicao, item, planos_do_streaming(item.nome), usa_watchlist))
 
 
-def _html_item(posicao: int, item: StreamingRecomendado, planos: list[Plano]) -> str:
-    rotulo_quantidade = "filme do gênero" if item.pontuacao == 1 else "filmes do gênero"
+def _html_item(
+    posicao: int, item: StreamingRecomendado, planos: list[Plano], usa_watchlist: bool = False
+) -> str:
+    if usa_watchlist:
+        rotulo_quantidade = "filme da watchlist" if item.pontuacao == 1 else "filmes da watchlist"
+    else:
+        rotulo_quantidade = "filme do gênero" if item.pontuacao == 1 else "filmes do gênero"
     partes = [
         '<div class="qs-rank"><div class="qs-rank-head">',
         f'<span class="qs-rank-pos" aria-label="Posição {posicao}">{posicao}º</span>',
@@ -122,7 +164,10 @@ def _html_item(posicao: int, item: StreamingRecomendado, planos: list[Plano]) ->
         titulos = [escape(t) for t in item.filmes_compativeis[:MAX_FILMES_SUGERIDOS]]
         restantes = len(item.filmes_compativeis) - len(titulos)
         extra = f" e mais {restantes}" if restantes > 0 else ""
-        partes.append(f'<p class="qs-rank-favs">Filmes desse gênero: {", ".join(titulos)}{extra}</p>')
+        rotulo_filmes = "Filmes da watchlist" if usa_watchlist else "Filmes desse gênero"
+        partes.append(
+            f'<p class="qs-rank-favs">{rotulo_filmes}: {", ".join(titulos)}{extra}</p>'
+        )
 
     partes.append('<div class="qs-rotulo">Planos</div>')
     partes.append(_html_planos(planos))

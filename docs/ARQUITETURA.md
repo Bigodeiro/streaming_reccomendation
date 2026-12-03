@@ -328,23 +328,26 @@ def criar_recomendador(tipo: str = "favoritos") -> Recomendador:
         ▼
 2. servicos/recomendacao_servico.recomendar(usuario_id)
         │
-        ├─► busca os favoritos do usuário (favoritos_servico → dados)
-        ├─► se tiver menos de 3 favoritos, devolve lista vazia
+        ├─► busca os favoritos e a watchlist do usuário (serviços → dados)
+        ├─► escolhe a base: favoritos, watchlist ou nenhuma (regra da seção 8)
+        ├─► se nenhuma lista atinge o mínimo, devolve resultado vazio
         ├─► fabricas.criar_fonte_de_filmes()
         │        carrega o catálogo (listar_filmes) e, para cada filme,
         │        pergunta onde está disponível (onde_assistir)
-        ├─► monta o ContextoRecomendacao
-        └─► fabricas.criar_recomendador("favoritos")
-        │        devolve Recomendador(RecomendaPorFavoritos())
+        ├─► carrega o menor preço mensal de cada streaming
+        ├─► monta o ContextoRecomendacao com favoritos, watchlist e preços
+        └─► fabricas.criar_recomendador(base)
+        │        devolve Recomendador(RecomendaPorFavoritos() ou
+        │        Recomendador(RecomendaPorWatchlist()))
         ▼
 3. recomendador.recomendar(contexto)
         │   (Handle repassa)
         ▼
-4. RecomendaPorFavoritos.recomendar(contexto)    ← a regra de verdade
+4. RecomendaPorFavoritos ou RecomendaPorWatchlist       ← a regra de verdade
         │
         ▼
-5. lista de StreamingRecomendado (nome, pontuação, filmes compatíveis
-   e gênero) volta até a tela, que mostra o ranking com planos e preços
+5. ResultadoRecomendacao (ranking de StreamingRecomendado + base usada)
+   volta até a tela, que mostra o ranking com planos e preços
 ```
 
 Os planos e preços vêm da tabela `planos` (ver seção 7), pelo serviço `streamings_servico`.
@@ -418,17 +421,34 @@ O arquivo `dados/streaming.db` não vai para o Git: ele é criado e preenchido a
 
 ## 8. Critério de recomendação
 
-A recomendação desta etapa usa **só os favoritos**, e é **baseada em conteúdo**: ela olha as características dos filmes que o usuário escolheu (os gêneros), e não o comportamento de outros usuários.
+A recomendação é **baseada em conteúdo**: ela olha as características dos filmes que o usuário escolheu, e não o comportamento de outros usuários. Há duas bases possíveis: os **favoritos** (filmes que o usuário já viu e gostou) e a **watchlist** (filmes que ele quer ver).
 
-1. **Mínimo de favoritos:** a recomendação só roda com pelo menos **3** filmes favoritos (`MIN_FAVORITOS`). Antes disso, a tela avisa que faltam favoritos.
-2. **Gênero favorito:** é o gênero que mais se repete entre os filmes favoritos. A comparação ignora maiúsculas e espaços, e, em caso de empate, vale o primeiro gênero encontrado.
-3. **Pontuação por streaming:** para cada streaming, contamos quantos filmes **desse gênero** do catálogo estão disponíveis nele.
-4. **Ranking:** do streaming com mais filmes do gênero para o com menos. Em empate, vale a ordem do catálogo.
-5. **Resultado:** para cada streaming, o `StreamingRecomendado` traz o nome, a pontuação, os filmes compatíveis e o gênero usado. A tela junta isso com os planos e preços.
+**Qual base é usada** (`escolher_base`, em `servicos/recomendacao_servico.py`):
+
+1. Com pelo menos **3** favoritos (`MIN_FAVORITOS`), a base é **favoritos**.
+2. Senão, com pelo menos **3** filmes na watchlist (`MIN_WATCHLIST`), a base é **watchlist**.
+3. Se as duas listas atingem o mínimo, a base é **favoritos** até a sugestão combinada existir na Sprint 4.
+4. Se nenhuma atinge o mínimo, não há recomendação e a tela avisa o que falta.
+
+O serviço devolve o ranking junto com a base usada (`ResultadoRecomendacao`), e a tela mostra essa informação.
+
+**Regra por favoritos** (`RecomendaPorFavoritos`):
+
+1. **Gênero favorito:** é o gênero que mais se repete entre os filmes favoritos. A comparação ignora maiúsculas e espaços, e, em caso de empate, vale o primeiro gênero encontrado.
+2. **Pontuação por streaming:** para cada streaming, contamos quantos filmes **desse gênero** do catálogo estão disponíveis nele.
+3. **Ranking:** do streaming com mais filmes do gênero para o com menos. Em empate, vale a ordem do catálogo.
+4. **Resultado:** para cada streaming, o `StreamingRecomendado` traz o nome, a pontuação, os filmes compatíveis e o gênero usado. A tela junta isso com os planos e preços.
 
 Um exemplo: se dois dos três favoritos são "Drama" e um é "Crime", o gênero favorito é Drama. O streaming que tiver mais filmes de Drama no catálogo fica em primeiro.
 
-A lógica está no `RecomendaPorFavoritos`, que recebe um `ContextoRecomendacao` pronto e não acessa banco nem API.
+**Regra por watchlist** (`RecomendaPorWatchlist`):
+
+1. **Pontuação por streaming:** para cada streaming, contamos quantos filmes **da watchlist** estão disponíveis nele (a cobertura da lista).
+2. **Ranking:** do streaming que cobre mais filmes da watchlist para o que cobre menos. Em empate, vale a ordem dos filmes na watchlist.
+3. **Custo:** quando o contexto traz os preços reais (`precos`), cada item também informa o menor preço mensal do streaming (`preco_mensal`).
+4. **Resultado:** os filmes compatíveis são os títulos da watchlist cobertos por aquele streaming.
+
+As duas lógicas ficam nos corpos de `recomendacao/` e recebem um `ContextoRecomendacao` pronto; nenhum deles acessa banco nem API.
 
 **Por que apoio à decisão:** o sistema não promete que o usuário vai gostar de um serviço. Ele mostra, com um critério simples e explicável, onde há mais títulos parecidos com os que ele já escolheu, e quanto custa. A decisão de assinar continua sendo da pessoa.
 
@@ -445,11 +465,14 @@ A lógica está no `RecomendaPorFavoritos`, que recebe um `ContextoRecomendacao`
 
 ### Nova forma de recomendar
 
-1. Criar `recomendacao/por_watchlist.py` com uma classe que herda de `CorpoRecomendacao` e implementa `recomendar(self, contexto)`.
-2. Registrar em `fabricas.py`: `"watchlist": RecomendaPorWatchlist`.
-3. Colocar a opção `"watchlist"` no seletor da tela.
+A recomendação por watchlist já segue este roteiro e está registrada como
+`"watchlist"` em `fabricas.py`. Para a sugestão combinada da Sprint 4:
 
-**Nenhum outro arquivo muda.** Esse é o teste de que o padrão está funcionando.
+1. Criar `recomendacao/combinada.py` com uma classe que herda de `CorpoRecomendacao` e implementa `recomendar(self, contexto)`.
+2. Registrar em `fabricas.py`: `"combinada": RecomendaCombinada`.
+3. Ajustar `escolher_base` para devolver `"combinada"` quando as duas listas atingirem o mínimo.
+
+O restante do fluxo (serviço, tela e testes de cada corpo) continua igual. Esse é o teste de que o padrão está funcionando.
 
 ### Nova fonte de filmes (ex.: consultar a API ao vivo)
 

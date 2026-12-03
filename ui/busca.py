@@ -11,6 +11,11 @@ import streamlit as st
 from models.filme import Filme
 from servicos.busca_servico import buscar_filmes
 from servicos.favoritos_servico import eh_favorito, marcar_favorito, remover_favorito
+from servicos.watchlist_servico import (
+    adicionar_a_watchlist,
+    eh_na_watchlist,
+    remover_da_watchlist,
+)
 from ui.componentes import cartao_filme
 from ui.identidade import cabecalho, rodape
 
@@ -75,7 +80,12 @@ def _resultados(termo: str) -> None:
     )
 
     for filme in resultados:
-        cartao_filme(filme, "busca", acoes=lambda f=filme: _botao_favorito(f))
+        cartao_filme(filme, "busca", acoes=lambda f=filme: _acoes_filme(f))
+
+
+def _acoes_filme(filme: Filme) -> None:
+    _botao_favorito(filme)
+    _botao_watchlist(filme)
 
 
 def _botao_favorito(filme: Filme) -> None:
@@ -98,4 +108,23 @@ def _botao_favorito(filme: Filme) -> None:
         marcar_favorito(usuario_id, filme.id)
         st.rerun()
 
-    # TODO (Sprint 3, H4.2): botão "Quero ver" (watchlist).
+
+def _botao_watchlist(filme: Filme) -> None:
+    usuario_id = st.session_state["usuario_id"][0]
+    if eh_na_watchlist(usuario_id, filme.id):
+        if st.button(
+            "Na watchlist",
+            key=f"busca_remover_watch_{filme.id}",
+            icon=":material/bookmark:",
+            help="Clique para remover da watchlist",
+        ):
+            remover_da_watchlist(usuario_id, filme.id)
+            st.rerun()
+    elif st.button(
+        "Quero ver",
+        key=f"busca_watch_{filme.id}",
+        icon=":material/bookmark_add:",
+        help="Salvar para assistir depois",
+    ):
+        adicionar_a_watchlist(usuario_id, filme.id)
+        st.rerun()
