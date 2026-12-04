@@ -143,3 +143,76 @@ def test_botao_sair_da_pagina_conta_encerra_a_sessao():
     assert not app.exception
     _botao(app, "Sair").click().run()
     assert "usuario_id" not in app.session_state
+
+
+# ---- Recuperar senha (H1.3, tela) ----
+
+def _tela_recuperar():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path.cwd()))
+    from ui import recuperar_senha
+
+    recuperar_senha.renderizar()
+
+
+def _abrir_recuperar() -> AppTest:
+    app = AppTest.from_function(_tela_recuperar, default_timeout=20)
+    app.run()
+    assert not app.exception
+    return app
+
+
+def test_recuperar_com_email_inexistente_mostra_erro():
+    inicializar_banco()
+    app = _abrir_recuperar()
+    app.text_input(key="recuperar_campo_email").input("ninguem@exemplo.com")
+    _botao(app, "Continuar").click().run()
+
+    assert [e.value for e in app.error] == ["Não encontramos uma conta com esse e-mail."]
+
+
+def test_recuperar_senha_fluxo_completo(email):
+    cadastrar("Maria", email, SENHA, "Qual o nome do seu cachorro?", "Rex")
+    app = _abrir_recuperar()
+    app.text_input(key="recuperar_campo_email").input(email)
+    _botao(app, "Continuar").click().run()
+
+    assert "Qual o nome do seu cachorro?" in " ".join(m.value for m in app.markdown)
+
+    app.text_input(key="recuperar_resposta").input("  rex ")
+    app.text_input(key="recuperar_nova_senha").input("nova-senha-1")
+    app.text_input(key="recuperar_confirmacao").input("nova-senha-1")
+    _botao(app, "Redefinir senha").click().run()
+
+    assert not app.exception
+    assert [s.value for s in app.success] == ["Senha redefinida. Agora você já pode entrar."]
+
+    from servicos.autenticacao_servico import autenticar
+
+    assert autenticar(email, "nova-senha-1") is not None
+    assert autenticar(email, SENHA) is None
+
+
+def test_recuperar_com_resposta_errada_nao_troca_a_senha(email):
+    cadastrar("Maria", email, SENHA, "Pergunta?", "Rex")
+    app = _abrir_recuperar()
+    app.text_input(key="recuperar_campo_email").input(email)
+    _botao(app, "Continuar").click().run()
+    app.text_input(key="recuperar_resposta").input("outra")
+    app.text_input(key="recuperar_nova_senha").input("nova-senha-1")
+    app.text_input(key="recuperar_confirmacao").input("nova-senha-1")
+    _botao(app, "Redefinir senha").click().run()
+
+    assert [e.value for e in app.error] == ["E-mail ou resposta de segurança inválidos."]
+
+    from servicos.autenticacao_servico import autenticar
+
+    assert autenticar(email, SENHA) is not None
+
+
+def test_login_tem_link_esqueci_minha_senha():
+    app = _abrir()
+    rotulos = [str(el.proto.label) for el in app.get("page_link")]
+    assert "Esqueci minha senha" in rotulos

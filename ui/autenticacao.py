@@ -73,7 +73,9 @@ def _formulario_login() -> None:
             iniciar_sessao(usuario)
             st.rerun()
 
-    # TODO(H1.3, tela): quem fez a tela de recuperar senha coloca aqui o link para ela.
+    from ui.navegacao import PAGINA_RECUPERAR_SENHA  # import tardio: navegacao importa as telas
+
+    st.page_link(PAGINA_RECUPERAR_SENHA, label="Esqueci minha senha", icon=":material/lock_reset:")
 
 
 def _formulario_cadastro() -> None:

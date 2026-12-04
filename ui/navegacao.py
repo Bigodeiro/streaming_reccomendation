@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import autenticacao, busca, listas, recomendacoes
+from ui import autenticacao, busca, listas, recomendacoes, recuperar_senha
 
 PAGINA_BUSCA = st.Page(
     busca.renderizar, title="Buscar", icon=":material/search:", url_path="busca", default=True
@@ -31,7 +31,13 @@ PAGINA_ENTRAR = st.Page(
     default=True,
 )
 
-# Quem está logado vê o app; quem não está só vê a página de entrada.
-# H1.3 (tela de recuperar senha): adicionar a página nova em PAGINAS_DESLOGADO.
+PAGINA_RECUPERAR_SENHA = st.Page(
+    recuperar_senha.renderizar,
+    title="Recuperar senha",
+    icon=":material/lock_reset:",
+    url_path="recuperar-senha",
+)
+
+# Quem está logado vê o app; quem não está só vê as páginas de entrada.
 PAGINAS = [PAGINA_BUSCA, PAGINA_LISTAS, PAGINA_RECOMENDACOES, PAGINA_CONTA]
-PAGINAS_DESLOGADO = [PAGINA_ENTRAR]
+PAGINAS_DESLOGADO = [PAGINA_ENTRAR, PAGINA_RECUPERAR_SENHA]
