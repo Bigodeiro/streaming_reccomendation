@@ -4,11 +4,16 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from dados.carga_inicial import garantir_usuario_demo
+from dados.conexao import inicializar_banco
+
 CAMINHO_APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
 def _abrir_app() -> AppTest:
     app = AppTest.from_file(CAMINHO_APP, default_timeout=15)
+    inicializar_banco()
+    app.session_state["usuario_id"] = garantir_usuario_demo()  # entra como o usuário de demonstração
     app.run()
     assert not app.exception
     return app
