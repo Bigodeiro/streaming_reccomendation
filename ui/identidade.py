@@ -199,5 +199,5 @@ def chips_generos(generos: list[str]) -> str:
 
 def rodape() -> None:
     nome_usuario = st.session_state.get("usuario_id", (None, ""))[1]
-    perfil = f" · Perfil de demonstração: {escape(nome_usuario)}" if nome_usuario else ""
+    perfil = f" · Conectado como {escape(nome_usuario)}" if nome_usuario else ""
     st.html(f'<div class="qs-rodape">{escape(NOME_APP)} — Engenharia de Software II{perfil}</div>')
