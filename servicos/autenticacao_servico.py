@@ -1,10 +1,11 @@
-"""Serviço de autenticação de usuários (Sprint 3 — H1.1).
+"""Serviço de autenticação de usuários (Sprint 3 — H1.1 e H1.3).
 
 Responsável por:
 - Geração e verificação de hash com sal (PBKDF2-HMAC-SHA256 via hashlib).
-- Normalização de e-mail e resposta de segurança (reutilizável na H1.3).
-- Cadastro de novos usuários com validação de e-mail único.
-- Autenticação (login) por e-mail e senha.
+- Normalização de e-mail e resposta de segurança.
+- Cadastro de novos usuários com validação de e-mail único (H1.1).
+- Autenticação (login) por e-mail e senha (H1.1).
+- Recuperação de senha por pergunta de segurança (H1.3).
 """
 
 import hashlib
@@ -28,6 +29,10 @@ class ErroAutenticacao(ValueError):
 
 class EmailJaCadastradoError(ErroAutenticacao):
     """Levantado quando já existe um usuário com o mesmo e-mail."""
+
+
+class RespostaSegurancaIncorretaError(ErroAutenticacao):
+    """Levantado quando o e-mail não existe ou a resposta de segurança não confere."""
 
 
 def normalizar_email(email: str) -> str:
@@ -146,3 +151,55 @@ def autenticar(
         return None
 
     return Usuario(id=linha["id"], nome=linha["nome"], email=linha["email"])
+
+
+def obter_pergunta(email: str, caminho: Path = CAMINHO_BANCO) -> str | None:
+    """Devolve a pergunta de segurança cadastrada para o e-mail, ou None (H1.3)."""
+    email_norm = normalizar_email(email)
+    if not email_norm:
+        return None
+
+    with obter_conexao(caminho) as conexao:
+        linha = conexao.execute(
+            "SELECT pergunta_seguranca FROM usuarios WHERE email = ?",
+            (email_norm,),
+        ).fetchone()
+
+    return linha["pergunta_seguranca"] if linha is not None else None
+
+
+def redefinir_senha(
+    email: str,
+    resposta: str,
+    nova_senha: str,
+    caminho: Path = CAMINHO_BANCO,
+) -> None:
+    """Redefine a senha do usuário validando a resposta de segurança por hash (H1.3)."""
+    email_norm = normalizar_email(email)
+    resposta_norm = normalizar_resposta(resposta)
+
+    if not email_norm:
+        raise ErroAutenticacao("Informe o e-mail cadastrado.")
+    if not resposta_norm:
+        raise ErroAutenticacao("Informe a resposta da pergunta de segurança.")
+    if len(nova_senha) < _TAMANHO_MINIMO_SENHA:
+        raise ErroAutenticacao(
+            f"A nova senha deve ter pelo menos {_TAMANHO_MINIMO_SENHA} caracteres."
+        )
+
+    with obter_conexao(caminho) as conexao:
+        linha = conexao.execute(
+            "SELECT id, resposta_hash FROM usuarios WHERE email = ?",
+            (email_norm,),
+        ).fetchone()
+
+        if linha is None or not verificar_hash(resposta_norm, linha["resposta_hash"]):
+            raise RespostaSegurancaIncorretaError(
+                "E-mail ou resposta de segurança inválidos."
+            )
+
+        novo_hash = gerar_hash(nova_senha)
+        conexao.execute(
+            "UPDATE usuarios SET senha_hash = ? WHERE id = ?",
+            (novo_hash, linha["id"]),
+        )
