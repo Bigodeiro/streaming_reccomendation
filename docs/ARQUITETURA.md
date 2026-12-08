@@ -515,7 +515,7 @@ O planejamento completo está em `docs/sprints.md`. Resumo:
 | 1 | 22/10 a 04/11 | Buscar filmes, favoritar, ver e remover favoritos | Concluída |
 | 2 | 05/11 a 18/11 | Recomendação com base nos favoritos, com planos e preços (H3 e H7) | Concluída |
 | 3 | 19/11 a 02/12 | Cadastro, login e recuperar senha, watchlist e recomendação por watchlist (H1, H4, H5 e H9) | Concluída |
-| 4 | 03/12 a 16/12 | Testes, correções, integração na `main` e apresentação | Em andamento |
+| 4 | 03/12 a 16/12 | Testes, correções, integração na `main` e apresentação | — |
 
 ---
 

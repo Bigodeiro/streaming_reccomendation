@@ -18,7 +18,7 @@ Duração de cada sprint: 2 semanas.
 | 1 | 22/10/2026 | 04/11/2026 | Usuário consegue buscar filmes, marcar como favoritos, ver a lista de favoritos e remover filmes dela | Concluída | [Sprint 1](https://github.com/Bigodeiro/streaming_reccomendation/milestone/2) |
 | 2 | 05/11/2026 | 18/11/2026 | Usuário recebe recomendação de streamings com base nos seus favoritos e consulta os planos e preços de cada um | Concluída | [Sprint 2](https://github.com/Bigodeiro/streaming_reccomendation/milestone/3) |
 | 3 | 19/11/2026 | 02/12/2026 | Usuário consegue criar conta, fazer login e recuperar senha, adicionar filmes à watchlist e receber recomendações também com base nela | Concluída | [Sprint 3](https://github.com/Bigodeiro/streaming_reccomendation/milestone/4) |
-| 4 | 03/12/2026 | 16/12/2026 | Testes, correções, atualização da documentação e apresentação final | Em andamento | [Sprint 4](https://github.com/Bigodeiro/streaming_reccomendation/milestone/5) |
+| 4 | 03/12/2026 | 16/12/2026 | Testes, correções, atualização da documentação e apresentação final | — | [Sprint 4](https://github.com/Bigodeiro/streaming_reccomendation/milestone/5) |
 
 Todos os milestones: <https://github.com/Bigodeiro/streaming_reccomendation/milestones>
 
@@ -69,7 +69,7 @@ Histórias entregues: **H1** (`#6`), **H4** (`#9`), **H5** (`#10`) e **H9** (`#2
 | H5.2 | Sugestão automática | Enzo | #51 | Concluída |
 | H9.1 | Remover filme dos favoritos e da watchlist | Enzo | #49 | Concluída |
 
-### Sprint 4 — Em andamento ([milestone](https://github.com/Bigodeiro/streaming_reccomendation/milestone/5))
+### Sprint 4 ([milestone](https://github.com/Bigodeiro/streaming_reccomendation/milestone/5))
 
 Foco em testes, correções finais, revisão da documentação, integração na `main` e preparação da apresentação final.
 
