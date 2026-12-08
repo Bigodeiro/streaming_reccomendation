@@ -39,7 +39,7 @@ O projeto é desenvolvido em sprints de duas semanas (planejamento em [`docs/spr
 - **Sprint 1 (concluída):** arquitetura base, catálogo local, busca de filmes por título, favoritos e lista de favoritos.
 - **Sprint 2 (concluída):** recomendação com base nos favoritos e cadastro de streamings, planos e preços no banco.
 - **Sprint 3 (concluída):** cadastro, login e recuperação de senha (com hash e sal), watchlist, remoção de itens das listas e recomendação automática por favoritos ou watchlist.
-- **Sprint 4 (em andamento):** testes, ajustes finais, integração na `main` e apresentação.
+- **Sprint 4:** testes, ajustes finais, integração na `main` e apresentação.
 
 ### Funcionalidades (histórias de usuário)
 
