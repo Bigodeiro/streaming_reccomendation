@@ -23,7 +23,7 @@ from servicos.watchlist_servico import listar_watchlist
 from ui.componentes import botao_buscar_filmes, formatar_pontuacao, formatar_preco
 from ui.identidade import cabecalho, estado_vazio, rodape, titulo_pagina
 
-PLANOS_DE_EXEMPLO = True
+PLANOS_DE_EXEMPLO = False
 CHAVE_RESULTADO = "recomendacao"
 MAX_FILMES_SUGERIDOS = 5
 

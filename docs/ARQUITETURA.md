@@ -8,7 +8,8 @@ Este documento explica como o código está organizado, quais padrões de projet
 - **Handle/Body** (também chamado de **Bridge**) separa *quem usa* de *quem faz*. Usamos em dois lugares: a **recomendação** e a **fonte de filmes**.
 - **Factory** escolhe qual implementação (Body) usar e entrega o objeto montado.
 - Tecnologias: Python, Streamlit (telas) e SQLite3 (banco). Os filmes vêm de um **catálogo local em JSON**, gerado a partir da Streaming Availability API.
-- A recomendação é **baseada em conteúdo** (gêneros dos favoritos) e funciona como **apoio à decisão**. Não usamos filtragem colaborativa.
+- A recomendação é **baseada em conteúdo** (favoritos e watchlist) e funciona como **apoio à decisão**. Não usamos filtragem colaborativa.
+- A autenticação guarda senhas e respostas de segurança apenas como **hash com sal** (`hashlib.pbkdf2_hmac` SHA-256), nunca em texto plano.
 
 ---
 
@@ -23,29 +24,35 @@ streaming_reccomendation/
 ├── assets/                 # logo
 │
 ├── ui/                     # TELAS (Streamlit)
-│   ├── busca.py            #   buscar filmes e favoritar
-│   ├── listas.py           #   minha lista de favoritos
+│   ├── autenticacao.py     #   cadastro, login e controle de sessão
+│   ├── recuperar_senha.py  #   recuperação de senha pela pergunta de segurança
+│   ├── busca.py            #   buscar filmes, favoritar e adicionar à watchlist
+│   ├── listas.py           #   minhas listas (favoritos e watchlist, com remoção)
 │   ├── recomendacoes.py    #   streamings recomendados, planos e preços
-│   ├── navegacao.py        #   páginas e menu
+│   ├── navegacao.py        #   páginas e menu (logado / deslogado)
 │   ├── identidade.py       #   nome, logo e estilo do app
 │   └── componentes.py      #   pedaços de tela reaproveitados
 │
 ├── servicos/               # REGRAS DE NEGÓCIO (sem tela)
+│   ├── autenticacao_servico.py # cadastro, login, hash com sal e recuperação de senha
 │   ├── busca_servico.py
 │   ├── favoritos_servico.py
+│   ├── watchlist_servico.py
 │   ├── recomendacao_servico.py
 │   └── streamings_servico.py   # streamings com seus planos e preços
 │
 ├── recomendacao/           # HANDLE/BODY da recomendação
 │   ├── recomendador.py         # Handle
 │   ├── corpo_recomendacao.py   # Body (contrato)
-│   └── por_favoritos.py        # Body concreto
+│   ├── por_favoritos.py        # Body concreto (favoritos)
+│   └── por_watchlist.py        # Body concreto (watchlist)
 │
 ├── fontes/                 # HANDLE/BODY da fonte de filmes
 │   ├── fonte_de_filmes.py      # Handle
 │   ├── corpo_fonte.py          # Body (contrato)
 │   ├── fonte_local.py          # Body concreto: lê o catálogo em JSON
-│   └── filmes_local.json       # catálogo (gerado pelo script)
+│   ├── streamings.py           # padronização dos nomes de streamings
+│   └── filmes_local.json       # catálogo (gerado pelos scripts)
 │
 ├── core/
 │   └── handle_body.py      # classes base Handle e Corpo (o "Bridge.h" em Python)
@@ -60,22 +67,23 @@ streaming_reccomendation/
 ├── dados/                  # BANCO (SQLite3)
 │   ├── schema.sql              # tabelas
 │   ├── conexao.py              # abre conexão e cria as tabelas
-│   └── carga_inicial.py        # usuário demo, streamings, planos e preços
+│   └── carga_inicial.py        # migração/compatibilidade, streamings, planos e preços
 │
 ├── scripts/
-│   └── atualizar_catalogo.py   # gera/atualiza fontes/filmes_local.json pela API
+│   ├── atualizar_catalogo.py   # atualiza fontes/filmes_local.json pela API
+│   └── construcao_inicial.py   # construção inicial do catálogo pela API
 │
 ├── tests/                  # testes (pytest)
-└── docs/                   # planejamento das sprints e documento de design
+└── docs/                   # arquitetura e planejamento das sprints
 ```
 
 | Pasta | Responsabilidade | O que **não** faz |
 |---|---|---|
 | `ui/` | Desenhar telas e chamar serviços | Acessar banco, API ou fazer cálculo de recomendação |
-| `servicos/` | Juntar as peças e aplicar regras | Desenhar tela (não importa `streamlit`) |
+| `servicos/` | Juntar as peças e aplicar regras (autenticação, listas, recomendação) | Desenhar tela (não importa `streamlit`) |
 | `recomendacao/` | Decidir qual streaming recomendar | Ler banco ou API: recebe os dados prontos |
 | `fontes/` | Entregar filmes e dizer onde cada um está disponível | Conhecer regras de recomendação |
-| `dados/` | Guardar e ler favoritos, streamings e planos | Conhecer telas |
+| `dados/` | Guardar e ler usuários, favoritos, watchlist, streamings e planos | Conhecer telas |
 | `models/` | Representar os dados | Ter lógica |
 | `scripts/` | Preparar o catálogo, fora do app | Ser chamado pelo app em tempo de execução |
 
@@ -209,7 +217,8 @@ Usamos o padrão em **dois** lugares:
 |---|---|---|
 | Handle | `Recomendador` | `recomendacao/recomendador.py` |
 | Body (contrato) | `CorpoRecomendacao` | `recomendacao/corpo_recomendacao.py` |
-| Body concreto | `RecomendaPorFavoritos` (e, nas próximas sprints, o de watchlist e o que combina os dois) | `recomendacao/` |
+| Body concreto | `RecomendaPorFavoritos` | `recomendacao/por_favoritos.py` |
+| Body concreto | `RecomendaPorWatchlist` | `recomendacao/por_watchlist.py` |
 
 **b) Fonte de filmes**
 
@@ -234,6 +243,7 @@ classDiagram
         recomendar(contexto)
     }
     class RecomendaPorFavoritos
+    class RecomendaPorWatchlist
     class FonteDeFilmes {
         buscar_por_titulo(titulo)
         obter_filme(filme_id)
@@ -250,6 +260,7 @@ classDiagram
     Corpo <|-- CorpoRecomendacao
     Corpo <|-- CorpoFonte
     CorpoRecomendacao <|-- RecomendaPorFavoritos
+    CorpoRecomendacao <|-- RecomendaPorWatchlist
     CorpoFonte <|-- FonteLocal
     Recomendador --> CorpoRecomendacao : delega para
     FonteDeFilmes --> CorpoFonte : delega para
@@ -271,15 +282,15 @@ class RecomendaPorFavoritos(CorpoRecomendacao):
         ...   # aqui fica a regra de verdade
 ```
 
-**O que ganhamos:** a recomendação por watchlist (Sprint 3) é *adicionar um arquivo novo*, sem mexer no que foi feito na Sprint 2. E a fonte de filmes pode ser trocada (por exemplo, para consultar a API ao vivo em vez de ler o JSON) sem mexer em nenhum serviço nem tela.
+**O que ganhamos na prática:** na Sprint 3, adicionar a recomendação por watchlist foi criar `recomendacao/por_watchlist.py` e registrá-la na Factory, sem alterar o algoritmo da Sprint 2. Da mesma forma, a fonte de filmes pode ser trocada (por exemplo, para consultar a API ao vivo em vez de ler o JSON) sem mexer em nenhum serviço nem tela.
 
 ### 3.7 Por que o Body recebe um `ContextoRecomendacao`
 
-Os Bodies de recomendação **não leem o banco**. O serviço junta os dados (favoritos, catálogo, onde cada filme está disponível) em um objeto `ContextoRecomendacao` e entrega ao Recomendador. Isso deixa cada regra uma função simples: *entra contexto, sai lista de streamings*. É mais fácil de entender, de dividir entre pessoas e de testar.
+Os Bodies de recomendação **não leem o banco**. O serviço junta os dados (favoritos, watchlist, catálogo, disponibilidade e preços) em um objeto `ContextoRecomendacao` e entrega ao Recomendador. Isso deixa cada regra uma função simples: *entra contexto, sai lista de streamings*. É mais fácil de entender, de dividir entre pessoas e de testar.
 
 ### 3.8 O que dizer à professora
 
-> Adotamos o padrão **Handle/Body (Bridge)** para separar a interface de uso da implementação. Diferente da versão em C++ vista em aula, não implementamos a contagem de referências manualmente (`attach`/`detach`), pois em Python o próprio interpretador gerencia a memória. Mantivemos o essencial do padrão: o Handle guarda a referência para o Body e delega as chamadas a ele, o que permite adicionar novas formas de recomendação e trocar a fonte de dados sem alterar o restante do sistema.
+> Adotamos o padrão **Handle/Body (Bridge)** para separar a interface de uso da implementação. Diferente da versão em C++ vista em aula, não implementamos a contagem de referências manualmente (`attach`/`detach`), pois em Python o próprio interpretador gerencia a memória. Mantivemos o essencial do padrão: o Handle guarda a referência para o Body e delega as chamadas a ele, o que nos permitiu adicionar a recomendação por watchlist na Sprint 3 sem alterar a lógica existente.
 
 ---
 
@@ -300,6 +311,7 @@ _CORPOS_FONTE = {
 
 _CORPOS_RECOMENDACAO = {
     "favoritos": RecomendaPorFavoritos,
+    "watchlist": RecomendaPorWatchlist,
 }
 
 def criar_fonte_de_filmes(tipo: str = "local") -> FonteDeFilmes:
@@ -315,7 +327,7 @@ def criar_recomendador(tipo: str = "favoritos") -> Recomendador:
 
 ### Por que ajuda
 
-- Quando o seletor da tela (Sprint 3) devolver um texto como `"watchlist"`, a fábrica transforma esse texto no objeto certo, sem `if/else` espalhado pelo código.
+- O serviço de recomendação escolhe automaticamente a base (`"favoritos"` ou `"watchlist"`) e passa esse texto direto para `criar_recomendador(base)`, sem `if/else` de instanciação espalhado pelo código.
 - Trocar a fonte de filmes é mudar **uma linha** na fábrica.
 
 ---
@@ -333,12 +345,12 @@ def criar_recomendador(tipo: str = "favoritos") -> Recomendador:
         ├─► se nenhuma lista atinge o mínimo, devolve resultado vazio
         ├─► fabricas.criar_fonte_de_filmes()
         │        carrega o catálogo (listar_filmes) e, para cada filme,
-        │        pergunta onde está disponível (onde_assistir)
+        │        pergunta onde está disponível (streamings_do_filme)
         ├─► carrega o menor preço mensal de cada streaming
         ├─► monta o ContextoRecomendacao com favoritos, watchlist e preços
         └─► fabricas.criar_recomendador(base)
-        │        devolve Recomendador(RecomendaPorFavoritos() ou
-        │        Recomendador(RecomendaPorWatchlist()))
+        │        devolve Recomendador(RecomendaPorFavoritos()) ou
+        │        Recomendador(RecomendaPorWatchlist())
         ▼
 3. recomendador.recomendar(contexto)
         │   (Handle repassa)
@@ -350,19 +362,17 @@ def criar_recomendador(tipo: str = "favoritos") -> Recomendador:
    volta até a tela, que mostra o ranking com planos e preços
 ```
 
-Os planos e preços vêm da tabela `planos` (ver seção 7), pelo serviço `streamings_servico`.
-
 ---
 
 ## 6. Fonte de dados dos filmes
 
-**Decisão:** o sistema lê um **catálogo local em JSON** (`fontes/filmes_local.json`). Esse arquivo não é escrito à mão: é gerado pelo script `scripts/atualizar_catalogo.py`, que consulta a **Streaming Availability API (v4)** para o Brasil.
+**Decisão:** o sistema lê um **catálogo local em JSON** (`fontes/filmes_local.json`). Esse arquivo não é escrito à mão: é gerado pelos scripts `scripts/construcao_inicial.py` e `scripts/atualizar_catalogo.py`, que consultam a **Streaming Availability API (v4)** para o Brasil.
 
 Por que assim:
 
 - O app abre rápido e funciona sem internet e sem chave de API, o que ajuda nas demonstrações.
-- O catálogo é grande e traz a disponibilidade real de cada filme por streaming, o que a recomendação precisa.
-- A chave da API fica fora do código (arquivo `.env`, que está no `.gitignore`) e só o script a usa.
+- O catálogo é grande (~7.300 filmes) e traz a disponibilidade real de cada filme por streaming, o que a recomendação precisa.
+- A chave da API fica fora do código (arquivo `.env`, listado no `.gitignore`) e só os scripts de atualização a usam.
 
 Formato do arquivo:
 
@@ -385,7 +395,7 @@ Formato do arquivo:
 }
 ```
 
-Em `favoritos`, o banco guarda só o **id** do filme. Os dados do filme vêm sempre do catálogo.
+Em `favoritos` e `watchlist`, o banco guarda só o **id** do filme. Os dados do filme vêm sempre do catálogo.
 
 Para atualizar o catálogo, veja as instruções no cabeçalho do próprio `scripts/atualizar_catalogo.py`.
 
@@ -397,16 +407,25 @@ Para atualizar o catálogo, veja as instruções no cabeçalho do próprio `scri
 
 ---
 
-## 7. Banco de dados (SQLite3)
+## 7. Banco de dados (SQLite3) e Autenticação
 
 O arquivo `dados/streaming.db` não vai para o Git: ele é criado e preenchido ao iniciar o app.
 
 | Tabela | Colunas | Para quê |
 |---|---|---|
-| `usuarios` | `id`, `nome` | Perfil de demonstração. A autenticação real chega na Sprint 3 |
+| `usuarios` | `id`, `nome`, `email`, `senha_hash`, `pergunta_seguranca`, `resposta_hash`, `criado_em` | Contas cadastradas (e-mail único; senha e resposta guardadas só como hash com sal) |
 | `favoritos` | `usuario_id`, `filme_id`, `criado_em` | Filmes que o usuário favoritou (só o id do filme) |
+| `watchlist` | `usuario_id`, `filme_id`, `criado_em` | Filmes que o usuário quer assistir (só o id do filme) |
 | `streamings` | `id`, `nome` | Os serviços de streaming cadastrados |
 | `planos` | `id`, `streaming_id`, `nome`, `preco_mensal`, `conferido_em` | Planos e preços de cada streaming |
+
+**Autenticação e segurança (`servicos/autenticacao_servico.py`):**
+
+- Senhas e respostas de segurança **nunca** são armazenadas em texto plano.
+- Utilizamos apenas a biblioteca padrão do Python: `hashlib.pbkdf2_hmac("sha256", ...)` com **200.000 iterações** e sal aleatório de 16 bytes (`secrets.token_hex(16)`), gravado no formato `<sal_hex>$<hash_hex>`.
+- A verificação usa comparação em tempo constante (`hmac.compare_digest`).
+- A recuperação de senha funciona por pergunta de segurança (`obter_pergunta` e `redefinir_senha`), normalizando a resposta (ignora maiúsculas e espaços extras) antes de comparar o hash.
+- A sessão do usuário logado é mantida em `st.session_state` (`ui/autenticacao.py` e `ui/navegacao.py`), bloqueando as abas do app para visitantes deslogados.
 
 **Planos e preços** são dados fixos, carregados por `dados/carga_inicial.py` (`garantir_streamings_e_planos`). Valem estes cuidados:
 
@@ -427,7 +446,7 @@ A recomendação é **baseada em conteúdo**: ela olha as características dos f
 
 1. Com pelo menos **3** favoritos (`MIN_FAVORITOS`), a base é **favoritos**.
 2. Senão, com pelo menos **3** filmes na watchlist (`MIN_WATCHLIST`), a base é **watchlist**.
-3. Se as duas listas atingem o mínimo, a base é **favoritos** até a sugestão combinada existir na Sprint 4.
+3. Se as duas listas atingem o mínimo, a base é **favoritos** até a sugestão combinada existir em trabalho futuro.
 4. Se nenhuma atinge o mínimo, não há recomendação e a tela avisa o que falta.
 
 O serviço devolve o ranking junto com a base usada (`ResultadoRecomendacao`), e a tela mostra essa informação.
@@ -455,7 +474,7 @@ As duas lógicas ficam nos corpos de `recomendacao/` e recebem um `ContextoRecom
 **Limites assumidos**
 
 - **Sem filtragem colaborativa.** Ela precisaria de uma base de usuários e de avaliações, que o projeto não tem. Em troca, o critério é transparente: dá para ver por que cada serviço aparece naquela posição.
-- Só os gêneros contam. Diretor, elenco, nota e época do filme não entram.
+- Na recomendação por favoritos, só os gêneros contam. Diretor, elenco, nota e época do filme não entram.
 - A qualidade do resultado depende da qualidade do catálogo (gêneros e disponibilidade vindos da API).
 - Os preços são fixos e conferidos à mão, então podem ficar desatualizados.
 
@@ -465,8 +484,7 @@ As duas lógicas ficam nos corpos de `recomendacao/` e recebem um `ContextoRecom
 
 ### Nova forma de recomendar
 
-A recomendação por watchlist já segue este roteiro e está registrada como
-`"watchlist"` em `fabricas.py`. Para a sugestão combinada da Sprint 4:
+A recomendação por watchlist já segue este roteiro e está registrada como `"watchlist"` em `fabricas.py`. Para adicionar uma sugestão combinada no futuro:
 
 1. Criar `recomendacao/combinada.py` com uma classe que herda de `CorpoRecomendacao` e implementa `recomendar(self, contexto)`.
 2. Registrar em `fabricas.py`: `"combinada": RecomendaCombinada`.
@@ -492,12 +510,12 @@ Adicionar o nome e os planos em `CATALOGO_STREAMINGS`, em `dados/carga_inicial.p
 
 O planejamento completo está em `docs/sprints.md`. Resumo:
 
-| Sprint | Período | Entrega |
-|---|---|---|
-| 1 | 22/10 a 04/11 | Buscar filmes, favoritar, ver e remover favoritos |
-| 2 | 05/11 a 18/11 | Recomendação com base nos favoritos, com planos e preços (H3 e H7) |
-| 3 | 19/11 a 02/12 | Cadastro e login, watchlist e recomendação com base nela (H1, H4 e H5) |
-| 4 | 03/12 a 16/12 | Testes, correções e apresentação |
+| Sprint | Período | Entrega | Status |
+|---|---|---|---|
+| 1 | 22/10 a 04/11 | Buscar filmes, favoritar, ver e remover favoritos | Concluída |
+| 2 | 05/11 a 18/11 | Recomendação com base nos favoritos, com planos e preços (H3 e H7) | Concluída |
+| 3 | 19/11 a 02/12 | Cadastro, login e recuperar senha, watchlist e recomendação por watchlist (H1, H4, H5 e H9) | Concluída |
+| 4 | 03/12 a 16/12 | Testes, correções, integração na `main` e apresentação | Em andamento |
 
 ---
 
@@ -507,7 +525,7 @@ O planejamento completo está em `docs/sprints.md`. Resumo:
 - Classes em `PascalCase`; funções, variáveis e arquivos em `snake_case`.
 - `ui/` só chama `servicos/`. `servicos/` não importa `streamlit`.
 - Os Bodies de recomendação não acessam banco nem API: recebem o `ContextoRecomendacao`.
-- **Git:** `main` guarda as versões de fim de sprint (com tag), `develop` é onde o trabalho se junta e cada sub-história tem uma branch `feature/...` que sai da `develop`. Ninguém commita direto na `main` nem na `develop`.
+- **Git:** `main` guarda as versões estáveis de entrega, `develop` é onde o trabalho se junta e cada sub-história tem uma branch `feature/...` que sai da `develop`.
 - Mensagem de commit começa com o código da sub-história e da issue: `H3.1 (#32): cadastra streamings, planos e preços`.
 - Todo trabalho entra por **Pull Request para a `develop`**, com revisão de outra pessoa do grupo.
 - O arquivo do banco (`*.db`), o `.venv`, o `.env` e chaves de API não vão para o Git.
@@ -522,16 +540,18 @@ Resolvidos:
 | Ponto | Decisão |
 |---|---|
 | Fonte de dados dos filmes | Catálogo local em JSON, gerado pela Streaming Availability API |
-| Critério de recomendação | Gênero favorito mais frequente, ranking por quantidade de filmes do gênero em cada streaming (seção 8) |
-| Ligação entre streamings do catálogo e a tabela `streamings` | Pelo nome, protegida por teste (seção 7) |
+| Critério de recomendação | Baseado em conteúdo: gênero mais frequente (favoritos) e cobertura da lista (watchlist) — seção 8 |
+| Ligação entre streamings do catálogo e a tabela `streamings` | Pelo nome (padronizado para `Max`, etc.), protegida por teste — seção 7 |
 | Formato dos filmes no banco | O banco guarda só o id; os dados vêm do catálogo |
+| Autenticação e recuperação de senha | Hash com sal via `hashlib.pbkdf2_hmac` (SHA-256) e recuperação por pergunta de segurança |
+| Planos e preços reais na tela de recomendações | `recomendacao_servico.planos_do_streaming` lê os planos reais do SQLite via `listar_streamings_com_planos` (H7) |
 
 Ainda abertos:
 
 | Ponto | Observação |
 |---|---|
-| Planos e preços na tela de recomendações | O `recomendacao_servico` ainda usa planos de exemplo. A troca por `listar_streamings_com_planos` é a H7 |
-| Hospedagem | A definir |
+| Sugestão combinada (favoritos + watchlist) | Trabalho futuro: hoje, quando ambas atingem 3 filmes, o sistema prioriza favoritos |
+| Hospedagem | Execução local por enquanto |
 
 ---
 
@@ -544,7 +564,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Na primeira execução, o app cria o banco `dados/streaming.db`, o usuário de demonstração e carrega streamings, planos e preços.
+Na primeira execução, o app cria automaticamente o banco `dados/streaming.db` e carrega streamings, planos e preços. Pela tela inicial, o usuário cria sua conta e faz login.
 
 Para rodar os testes:
 

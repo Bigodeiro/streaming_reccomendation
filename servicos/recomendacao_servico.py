@@ -30,9 +30,6 @@ from servicos.favoritos_servico import listar_favoritos
 from servicos.streamings_servico import listar_streamings_com_planos
 from servicos.watchlist_servico import listar_watchlist
 
-# TODO (H7): ler planos e preços reais do banco.
-_PLANOS_EXEMPLO = [("Básico (exemplo)", 20.0), ("Padrão (exemplo)", 40.0)]
-
 
 def escolher_base(favoritos: list, watchlist: list) -> str | None:
     """Escolhe a base da recomendação pela regra da Sprint 3.
@@ -80,13 +77,15 @@ def _precos_dos_streamings(caminho: Path) -> dict[str, float]:
     }
 
 
-def planos_do_streaming(nome_streaming: str) -> list[Plano]:
-    """Planos FICTÍCIOS de um streaming, usados só enquanto a H7 não chega."""
-    streaming_id = sum(map(ord, nome_streaming))  # id estável só para os objetos de exemplo
-    return [
-        Plano(id=streaming_id * 10 + i, streaming_id=streaming_id, nome=nome, preco_mensal=preco)
-        for i, (nome, preco) in enumerate(_PLANOS_EXEMPLO)
-    ]
+def planos_do_streaming(
+    nome_streaming: str, caminho: Path = CAMINHO_BANCO
+) -> list[Plano]:
+    """Devolve os planos e preços reais cadastrados no banco para o streaming (H7)."""
+    alvo = nome_streaming.strip().casefold()
+    for streaming in listar_streamings_com_planos(caminho):
+        if streaming.nome.strip().casefold() == alvo:
+            return list(streaming.planos)
+    return []
 
 
 __all__ = [

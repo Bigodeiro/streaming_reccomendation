@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from streamlit.testing.v1 import AppTest
 
-from dados.carga_inicial import garantir_usuario_demo
+from dados.carga_inicial import garantir_streamings_e_planos, garantir_usuario_demo
 from dados.conexao import inicializar_banco
 from fontes.fonte_de_filmes import FonteDeFilmes
 from fontes.fonte_local import FonteLocal
@@ -221,10 +221,16 @@ def test_escolher_base_respeita_o_minimo_de_cada_lista():
     assert escolher_base([1, 2, 3], [1, 2, 3]) == BASE_FAVORITOS
 
 
-def test_planos_de_exemplo_sao_marcados_como_exemplo():
-    planos = planos_do_streaming("Max")
-    assert planos and all("(exemplo)" in p.nome for p in planos)
-    assert all(p.conferido_em is None for p in planos)
+def test_planos_do_streaming_devolve_planos_reais_do_banco(tmp_path):
+    _, caminho = _banco_de_teste(tmp_path)
+    garantir_streamings_e_planos(caminho)
+
+    planos = planos_do_streaming("Max", caminho)
+    assert planos
+    assert all("(exemplo)" not in p.nome for p in planos)
+    assert all(p.conferido_em is not None for p in planos)
+    assert [p.preco_mensal for p in planos] == sorted(p.preco_mensal for p in planos)
+    assert planos_do_streaming("Streaming Inexistente", caminho) == []
 
 
 # --- Formatação ---

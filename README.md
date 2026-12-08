@@ -14,71 +14,68 @@ A ideia do projeto é resolver isso a partir do gosto do próprio usuário: ele 
 
 ## Descrição geral do sistema
 
-O sistema é uma página web em que o usuário:
+O sistema é uma aplicação web em que o usuário:
 
-1. Cria uma conta e faz login.
-2. Marca filmes como **favoritos** (já viu e gostou) ou adiciona à **watchlist** (quer ver).
-3. Recebe recomendações de streaming com base nesses dois grupos de filmes.
-4. Consulta, para cada streaming recomendado, os planos e preços disponíveis.
+1. Cria uma conta, faz login e pode recuperar a senha pela pergunta de segurança.
+2. Busca filmes por título e marca títulos como **favoritos** (já viu e gostou) ou adiciona à **watchlist** (quer ver).
+3. Gerencia suas listas (visualizar e remover filmes dos favoritos e da watchlist).
+4. Recebe recomendações de streaming com base nas suas listas e consulta os planos e preços disponíveis.
 
 ### Como a recomendação funciona
 
-A recomendação é **baseada em conteúdo** e serve como **apoio à decisão**: ela não promete que o usuário vai gostar de um serviço, apenas mostra onde há mais títulos parecidos com os que ele já escolheu e quanto custa assinar.
+A recomendação é **baseada em conteúdo** e serve como **apoio à decisão**: ela não promete que o usuário vai gostar de um serviço, apenas mostra onde há mais títulos compatíveis com o que ele escolheu e quanto custa assinar.
 
-Na versão atual, com base nos favoritos, o sistema:
+O sistema decide automaticamente qual base usar (mínimo de **3 filmes** em uma das listas):
 
-1. Exige pelo menos 3 filmes favoritos.
-2. Descobre o gênero que mais se repete entre eles.
-3. Conta, em cada streaming, quantos filmes desse gênero estão disponíveis.
-4. Monta um ranking, do serviço com mais filmes para o com menos, e mostra os planos e preços de cada um.
+- **Por favoritos (`RecomendaPorFavoritos`):** identifica o gênero mais frequente entre os favoritos, conta quantos filmes desse gênero estão disponíveis em cada streaming do catálogo e monta o ranking do serviço com mais títulos para o com menos.
+- **Por watchlist (`RecomendaPorWatchlist`):** quando a watchlist atinge o mínimo (e favoritos ainda não), conta quantos filmes da watchlist cada streaming cobre e ordena pela maior cobertura, exibindo também o menor preço mensal.
 
 Não usamos filtragem colaborativa (comparar usuários entre si), porque o projeto não tem uma base de usuários e avaliações para isso. Os detalhes estão em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
 
 ### Estado atual
 
-O projeto é desenvolvido em sprints de duas semanas (planejamento em [`docs/sprints.md`](docs/sprints.md)).
+O projeto é desenvolvido em sprints de duas semanas (planejamento em [`docs/sprints.md`](docs/sprints.md)):
 
-- **Sprint 1:** busca de filmes por título, favoritos e lista de favoritos.
-- **Sprint 2 (em andamento):** recomendação com base nos favoritos e planos e preços dos streamings.
-- **Sprint 3:** cadastro e login, watchlist e recomendação com base nela.
-- **Sprint 4:** testes, correções e apresentação.
-
-Enquanto a autenticação não chega, o sistema usa um perfil de demonstração.
+- **Sprint 1 (concluída):** arquitetura base, catálogo local, busca de filmes por título, favoritos e lista de favoritos.
+- **Sprint 2 (concluída):** recomendação com base nos favoritos e cadastro de streamings, planos e preços no banco.
+- **Sprint 3 (concluída):** cadastro, login e recuperação de senha (com hash e sal), watchlist, remoção de itens das listas e recomendação automática por favoritos ou watchlist.
+- **Sprint 4 (em andamento):** testes, ajustes finais, integração na `main` e apresentação.
 
 ### Funcionalidades (histórias de usuário)
 
-| Código | Funcionalidade | Prioridade |
-|--------|----------------|------------|
-| H1 | Autenticação de usuário (cadastro e login) | Média |
-| H2 | Marcar mídia como favorita | Alta |
-| H3 | Recomendação com base nos favoritos | Alta |
-| H4 | Marcar mídia para a watchlist | Alta |
-| H5 | Recomendação com base na watchlist | Média |
-| H6 | Buscar filmes por título | Alta |
-| H7 | Ver planos e preços dos streamings recomendados | Alta |
-| H8 | Ver minhas listas (favoritos e watchlist) | Média |
-| H9 | Remover filme dos favoritos ou da watchlist | Média |
-| H10 | Ver detalhes de um filme | Média |
-| H11 | Administrador: cadastrar e atualizar streamings e planos | Média |
-| H12 | Filtrar recomendações por faixa de preço | Baixa |
-| H13 | Comparar planos de streamings | Baixa |
-| H14 | Editar perfil e recuperar senha | Baixa |
+| Código | Funcionalidade | Prioridade | Status |
+|--------|----------------|------------|--------|
+| H1 | Autenticação de usuário (cadastro, login e recuperar senha) | Alta | Implementada |
+| H2 | Marcar mídia como favorita | Alta | Implementada |
+| H3 | Recomendação com base nos favoritos | Alta | Implementada |
+| H4 | Marcar mídia para a watchlist | Alta | Implementada |
+| H5 | Recomendação com base na watchlist (seleção automática) | Média | Implementada |
+| H6 | Buscar filmes por título | Alta | Implementada |
+| H7 | Ver planos e preços dos streamings recomendados | Alta | Implementada |
+| H8 | Ver minhas listas (favoritos e watchlist) | Média | Implementada |
+| H9 | Remover filme dos favoritos ou da watchlist | Média | Implementada |
+| H10 | Ver detalhes de um filme | Média | Trabalho futuro |
+| H11 | Administrador: cadastrar e atualizar streamings e planos | Média | Trabalho futuro |
+| H12 | Filtrar recomendações por faixa de preço | Baixa | Trabalho futuro |
+| H13 | Comparar planos de streamings | Baixa | Trabalho futuro |
+| H14 | Editar perfil | Baixa | Trabalho futuro |
 
 ## Tecnologias
 
 | Camada | Tecnologia |
 |--------|------------|
 | Front-end | Streamlit |
-| Back-end | Python (lógica de negócio e acesso a dados), com os padrões Handle/Body e Factory |
+| Back-end | Python (arquitetura em camadas, Handle/Body e Factory) |
 | Banco de dados | SQLite3 |
+| Segurança / Autenticação | `hashlib` (PBKDF2-HMAC-SHA256) com sal aleatório (`secrets`) e comparação segura (`hmac`) |
 | Fonte de dados dos filmes | Catálogo local em JSON (`fontes/filmes_local.json`), gerado a partir da Streaming Availability API |
 | Fonte de dados dos planos e preços | Dados fixos cadastrados no banco, conferidos nos sites oficiais de cada streaming |
 | Testes | pytest |
-| Execução | Local inicialmente |
+| Execução | Local |
 
 ### Fonte de dados
 
-Os filmes, com seus gêneros e os streamings em que estão disponíveis no Brasil, vêm de um **catálogo local em JSON**. Ele é gerado pelo script `scripts/atualizar_catalogo.py`, que consulta a Streaming Availability API. Assim, o app abre rápido e funciona sem internet e sem chave de API.
+Os filmes, com seus gêneros e os streamings em que estão disponíveis no Brasil, vêm de um **catálogo local em JSON**. Ele é gerado pelos scripts em `scripts/` (`atualizar_catalogo.py` e `construcao_inicial.py`), que consultam a Streaming Availability API. Assim, o app abre rápido e funciona sem internet e sem chave de API.
 
 Os **planos e preços** são dados fixos, carregados no banco ao iniciar o app. Cada preço guarda a data em que foi conferido no site do streaming, porque esses valores mudam com frequência. Os preços considerados são os mensais, sem promoções.
 
@@ -91,6 +88,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+Na primeira execução, o app cria automaticamente o banco `dados/streaming.db` e carrega os streamings, planos e preços. A partir da tela inicial, basta criar uma conta e fazer login.
+
 Para rodar os testes:
 
 ```bash
@@ -99,9 +98,8 @@ python -m pytest -q
 
 ## Documentação
 
-- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md): estrutura do código, padrões de projeto e critério de recomendação
-- [`docs/sprints.md`](docs/sprints.md): planejamento das sprints
-- [`docs/DESIGN.md`](docs/DESIGN.md): documento de design da interface
+- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md): estrutura do código, padrões de projeto, autenticação e critério de recomendação
+- [`docs/sprints.md`](docs/sprints.md): planejamento e histórico das sprints
 
 ## Equipe
 
