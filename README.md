@@ -100,7 +100,7 @@ python -m pytest -q
 
 - [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md): estrutura do código, padrões de projeto, autenticação e critério de recomendação
 - [`docs/sprints.md`](docs/sprints.md): planejamento e histórico das sprints
-- [`docs/relatorio.pdf`](docs/sprints.md)
+- [`docs/relatorio.pdf`](docs/relatorio.pdf)
 
 ## Equipe
 
